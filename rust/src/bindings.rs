@@ -60,20 +60,28 @@ pub const PakErrorCode_PAK_ERR_CANCELLED: PakErrorCode = -9;
 /// Operation has not completed yet
 pub const PakErrorCode_PAK_ERR_DEFERRED: PakErrorCode = -10;
 pub type PakErrorCode = ::std::os::raw::c_int;
+pub const PakBtOptions_PAK_BLOCK: PakBtOptions = 0;
+pub const PakBtOptions_PAK_NONBLOCK: PakBtOptions = 1;
+pub type PakBtOptions = ::std::os::raw::c_uint;
+pub const PakThreadPolicy_PAK_NO_CONCURRENT_JOBS: PakThreadPolicy = 0;
+pub const PakThreadPolicy_PAK_CONCURRENT_JOBS: PakThreadPolicy = 1;
+pub type PakThreadPolicy = ::std::os::raw::c_uint;
 unsafe extern "C" {
     /** Runs main loop that supports callbacks
- Returns nonzero on unrecoverable error
- TODO: Add way to kill this*/
+ Returns nonzero on unrecoverable error*/
     pub fn pak_main_loop() -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
-    pub fn pak_error(fmt: *const ::std::os::raw::c_char, ...);
+    pub fn pak_kill_main_loop() -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
-    pub fn pak_abort(fmt: *const ::std::os::raw::c_char, ...);
+    pub fn pak_error_log(fmt: *const ::std::os::raw::c_char, ...);
 }
 unsafe extern "C" {
     pub fn pak_global_log(fmt: *const ::std::os::raw::c_char, ...);
+}
+unsafe extern "C" {
+    pub fn pak_abort(fmt: *const ::std::os::raw::c_char, ...);
 }
 /// Bluetooth classic and low-energy
 pub const PakTransport_PAK_BLUETOOTH: PakTransport = 1;
@@ -96,6 +104,7 @@ pub type PakTransport = ::std::os::raw::c_uint;
 pub struct PakNet {
     _unused: [u8; 0],
 }
+/// Getting arbitrary list of access points
 pub const PakWiFiFeature_PAK_SUPPORT_GETTING_AP_LIST: PakWiFiFeature = 1;
 /// OS WiFi pairing prompt supported
 pub const PakWiFiFeature_PAK_SUPPORT_ANDROID_REQUEST_DIALOG: PakWiFiFeature = 2;
@@ -165,7 +174,7 @@ unsafe extern "C" {
 pub struct PakWiFiAp {
     pub priv_: *mut PakWiFiApPriv,
     pub ssid: [::std::os::raw::c_char; 33usize],
-    pub bssid: [::std::os::raw::c_char; 6usize],
+    pub bssid: [::std::os::raw::c_char; 33usize],
     pub band: PakWiFiBand,
 }
 unsafe extern "C" {
@@ -202,19 +211,16 @@ unsafe extern "C" {
         adapter: *mut PakWiFiAdapter,
         ap: *mut PakWiFiAp,
         password: *const ::std::os::raw::c_char,
+        blocking: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int;
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct PakWiFiApFilter {
-    pub has_ssid: ::std::os::raw::c_int,
-    pub ssid_pattern: [::std::os::raw::c_char; 64usize],
-    pub has_bssid: ::std::os::raw::c_int,
-    pub bssid_mask: [::std::os::raw::c_char; 32usize],
-    pub bssid: [::std::os::raw::c_char; 32usize],
-    pub has_password: ::std::os::raw::c_int,
-    pub password: [::std::os::raw::c_char; 64usize],
-    pub has_band: ::std::os::raw::c_int,
+    pub ssid_pattern: *const ::std::os::raw::c_char,
+    pub bssid_mask: *const ::std::os::raw::c_char,
+    pub bssid: *const ::std::os::raw::c_char,
+    pub password: *const ::std::os::raw::c_char,
     pub band: PakWiFiBand,
     pub is_hidden: ::std::os::raw::c_int,
 }
@@ -235,9 +241,6 @@ unsafe extern "C" {
         arg: *mut ::std::os::raw::c_void,
     ) -> ::std::os::raw::c_int;
 }
-pub const PakBtOptions_PAK_BT_BLOCK: PakBtOptions = 0;
-pub const PakBtOptions_PAK_BT_NO_BLOCK: PakBtOptions = 1;
-pub type PakBtOptions = ::std::os::raw::c_uint;
 /// Bluetooth context
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -260,7 +263,8 @@ pub const PakBtEvent_PAK_BT_EVENT_GATT_CHAR_WRITTEN: PakBtEvent = 3;
 pub const PakBtEvent_PAK_BT_EVENT_GATT_CHAR_READ: PakBtEvent = 4;
 pub const PakBtEvent_PAK_BT_EVENT_GATT_CHAR_CHANGED: PakBtEvent = 5;
 pub const PakBtEvent_PAK_BT_EVENT_GATT_DESC_WRITTEN: PakBtEvent = 6;
-pub const PakBtEvent_PAK_BT_EVENT_SERVICES_DISCOVERED: PakBtEvent = 7;
+pub const PakBtEvent_PAK_BT_EVENT_GATT_DESC_READ: PakBtEvent = 7;
+pub const PakBtEvent_PAK_BT_EVENT_SERVICES_DISCOVERED: PakBtEvent = 8;
 pub type PakBtEvent = ::std::os::raw::c_uint;
 /// Support BLE
 pub const PakBtFeature_PAK_SUPPORT_BLE: PakBtFeature = 1;
@@ -307,9 +311,9 @@ unsafe extern "C" {
 #[derive(Debug, Copy, Clone)]
 pub struct PakBtDevice {
     pub priv_: *mut PakBtDevicePriv,
-    pub is_classic: ::std::os::raw::c_int,
-    pub is_connected: ::std::os::raw::c_int,
-    pub is_bonded: ::std::os::raw::c_int,
+    pub is_classic: bool,
+    pub is_connected: bool,
+    pub is_bonded: bool,
     pub name: [::std::os::raw::c_char; 64usize],
     pub mac_address: [::std::os::raw::c_char; 64usize],
     pub btclass: u32,
@@ -343,7 +347,7 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
-    /// @brief Update all fields in device struct to current values
+    /// @brief Updates all fields in device struct to current values
     pub fn pak_bt_device_update(
         ctx: *mut PakBt,
         dev: *mut PakBtDevice,
@@ -354,6 +358,7 @@ unsafe extern "C" {
     pub fn pak_bt_device_connect(
         ctx: *mut PakBt,
         device: *mut PakBtDevice,
+        blocking: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
@@ -369,6 +374,7 @@ unsafe extern "C" {
     pub fn pak_bt_device_create_bond(
         ctx: *mut PakBt,
         device: *mut PakBtDevice,
+        blocking: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
@@ -378,7 +384,7 @@ unsafe extern "C" {
         ctx: *mut PakBt,
         device: *mut PakBtDevice,
         index: ::std::os::raw::c_int,
-        buffer: *mut u8,
+        buffer: *mut ::std::os::raw::c_void,
         max: ::std::os::raw::c_uint,
     ) -> ::std::os::raw::c_uint;
 }
@@ -439,7 +445,7 @@ unsafe extern "C" {
     pub fn pak_bt_write_characteristic(
         ctx: *mut PakBt,
         characteristic: *mut PakGattCharacteristic,
-        data: *const u8,
+        data: *const ::std::os::raw::c_void,
         length: ::std::os::raw::c_uint,
         blocking: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int;
@@ -450,7 +456,7 @@ unsafe extern "C" {
     pub fn pak_bt_read_characteristic_cached_value(
         ctx: *mut PakBt,
         characteristic: *mut PakGattCharacteristic,
-        buffer: *mut u8,
+        buffer: *mut ::std::os::raw::c_void,
         max: ::std::os::raw::c_uint,
     ) -> ::std::os::raw::c_uint;
 }
@@ -491,8 +497,8 @@ pub struct PakGattDescriptor {
 pub struct PakBtSocket {
     _unused: [u8; 0],
 }
-pub const PakBtSocketOption_PAK_RFCOMM_SECURE: PakBtSocketOption = 1;
-pub const PakBtSocketOption_PAK_RFCOMM_INSECURE: PakBtSocketOption = 2;
+pub const PakBtSocketOption_PAK_RFCOMM_INSECURE: PakBtSocketOption = 1;
+pub const PakBtSocketOption_PAK_RFCOMM_SECURE: PakBtSocketOption = 2;
 pub type PakBtSocketOption = ::std::os::raw::c_uint;
 unsafe extern "C" {
     /// Setup RFCOMM connection to a UUID via SDP lookup
@@ -500,6 +506,7 @@ unsafe extern "C" {
         ctx: *mut PakBt,
         dev: *mut PakBtDevice,
         uuid: *const ::std::os::raw::c_char,
+        flags: ::std::os::raw::c_int,
     ) -> *mut PakBtSocket;
 }
 unsafe extern "C" {
@@ -525,7 +532,7 @@ unsafe extern "C" {
 pub type pak_bt_listen_device = ::std::option::Option<
     unsafe extern "C" fn(
         ctx: *mut PakBt,
-        evtype: PakBtEvent,
+        type_: PakBtEvent,
         dev: *mut PakBtDevice,
         chr: *mut PakGattCharacteristic,
         arg: *mut ::std::os::raw::c_void,
@@ -549,7 +556,7 @@ pub const PakSortedBy_PAK_SMALLEST_FIRST: PakSortedBy = 4;
 pub type PakSortedBy = ::std::os::raw::c_uint;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct PakFileHandle {
+pub struct PakObjectHandle {
     /// zero based index in the current folder
     pub index_in_view: ::std::os::raw::c_int,
     /// name of storage device
@@ -593,17 +600,19 @@ pub const PakWidget_WidgetType_PAK_TEXTBOX: PakWidget_WidgetType = 4;
 pub const PakWidget_WidgetType_PAK_COMBOBOX: PakWidget_WidgetType = 5;
 pub const PakWidget_WidgetType_PAK_GRAPH: PakWidget_WidgetType = 6;
 pub const PakWidget_WidgetType_PAK_EQUALIZER: PakWidget_WidgetType = 7;
+pub const PakWidget_WidgetType_PAK_MARKDOWNBOX: PakWidget_WidgetType = 8;
 pub type PakWidget_WidgetType = ::std::os::raw::c_uint;
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub union PakWidget_SettingUnion {
     pub boolv: PakWidget_SettingUnion_PakSwitch,
     pub numberv: PakWidget_SettingUnion_PakNumber,
-    pub slider: PakWidget_SettingUnion_PakSlider,
+    pub sliderv: PakWidget_SettingUnion_PakSlider,
     pub textboxv: PakWidget_SettingUnion_PakTextBox,
     pub comboboxv: PakWidget_SettingUnion_PakComboBox,
     pub graphv: PakWidget_SettingUnion_PakGraph,
     pub equalizerv: PakWidget_SettingUnion_PakEqualizer,
+    pub markdownboxv: PakWidget_SettingUnion_PakMarkdownBox,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -630,16 +639,18 @@ pub struct PakWidget_SettingUnion_PakTextBox {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct PakWidget_SettingUnion_PakComboBox {
+    /// NULL terminated cstring list
     pub list: *mut *const ::std::os::raw::c_char,
     pub index_value: ::std::os::raw::c_int,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct PakWidget_SettingUnion_PakGraph {
+    pub add_refresh_button: bool,
     pub x_axis_name: *const ::std::os::raw::c_char,
     pub y_axis_name: *const ::std::os::raw::c_char,
     pub n_points: ::std::os::raw::c_int,
-    pub points: *mut ::std::os::raw::c_int,
+    pub points: *const ::std::os::raw::c_int,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -653,6 +664,12 @@ pub struct PakWidget_SettingUnion_PakEqualizer_PakBand {
     pub value: ::std::os::raw::c_int,
     pub min: ::std::os::raw::c_int,
     pub max: ::std::os::raw::c_int,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct PakWidget_SettingUnion_PakMarkdownBox {
+    pub add_refresh_button: bool,
+    pub text: *const ::std::os::raw::c_char,
 }
 /// Saved info about a connection that will be returned again for subsequent connections
 #[repr(C)]
@@ -709,6 +726,24 @@ pub struct PakLocation {
     pub longitude: f64,
     pub altitude: f64,
     pub satellites: ::std::os::raw::c_uint,
+}
+/// Standard disk/card/etc
+pub const PakStorageType_PAK_FILESYSTEM: PakStorageType = 0;
+/** Should be set to true/nonzero if the medium is non-physical and files should be automatically downloaded. (such as tethered camera's temporary photo memory)
+ on_request_file_contents will be called in the order of files added through pak_rt_add_file_metadata*/
+pub const PakStorageType_PAK_LIVE_QUEUE: PakStorageType = 1;
+/// TODO: Used for downloading/restoring system backups
+pub const PakStorageType_PAK_BACKUPS: PakStorageType = 2;
+pub type PakStorageType = ::std::os::raw::c_uint;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct PakStorageInfo {
+    pub n_files_root: ::std::os::raw::c_uint,
+    /// How the file list data set is sorted by default - includes folders
+    pub sorted_by: PakSortedBy,
+    pub type_: PakStorageType,
+    pub size_bytes: u64,
+    pub used_bytes: u64,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -792,13 +827,21 @@ pub struct PakModule {
             job: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int,
     >,
+    /// Runs when user switches the current storage device. pak_rt_set_storage_info may be used to update info
+    pub on_switch_storage_device: ::std::option::Option<
+        unsafe extern "C" fn(
+            arg1: *mut PakModule,
+            job: ::std::os::raw::c_int,
+            name: *const ::std::os::raw::c_char,
+        ) -> ::std::os::raw::c_int,
+    >,
     /** Request entire contents of a file
  send info back with pak_rt_add_file_contents*/
     pub on_request_file_contents: ::std::option::Option<
         unsafe extern "C" fn(
             arg1: *mut PakModule,
             job: ::std::os::raw::c_int,
-            file: *mut PakFileHandle,
+            file: *mut PakObjectHandle,
         ) -> ::std::os::raw::c_int,
     >,
     /** Request small thumbnail for a file
@@ -807,16 +850,16 @@ pub struct PakModule {
         unsafe extern "C" fn(
             arg1: *mut PakModule,
             job: ::std::os::raw::c_int,
-            file: *mut PakFileHandle,
+            file: *mut PakObjectHandle,
         ) -> ::std::os::raw::c_int,
     >,
     /** Request metadata for a file
- send info back with pak_rt_add_file_metadata*/
-    pub on_request_file_metadata: ::std::option::Option<
+ send info back with pak_rt_add_file_metadata or pak_rt_add_folder_info*/
+    pub on_request_object_info: ::std::option::Option<
         unsafe extern "C" fn(
             arg1: *mut PakModule,
             job: ::std::os::raw::c_int,
-            file: *mut PakFileHandle,
+            file: *mut PakObjectHandle,
         ) -> ::std::os::raw::c_int,
     >,
     /** Request liveview frame
@@ -825,15 +868,16 @@ pub struct PakModule {
         unsafe extern "C" fn(
             arg1: *mut PakModule,
             job: ::std::os::raw::c_int,
-            file: *mut PakFileHandle,
+            file: *mut PakObjectHandle,
         ) -> ::std::os::raw::c_int,
     >,
     /// Handle file uploading and incoming data
-    pub on_get_file_contents: ::std::option::Option<
+    pub on_receive_file_contents: ::std::option::Option<
         unsafe extern "C" fn(
             arg1: *mut PakModule,
             job: ::std::os::raw::c_int,
-            file: *mut PakFileHandle,
+            md: *mut PakFileMetadata,
+            file: *mut PakObjectHandle,
             data: *mut ::std::os::raw::c_void,
             length: ::std::os::raw::c_uint,
             offset: u64,
@@ -866,21 +910,9 @@ pub struct PakModule {
         ) -> ::std::os::raw::c_int,
     >,
 }
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct PakStorageInfo {
-    pub n_files_total: ::std::os::raw::c_uint,
-    /// How the file list data set is sorted by default - includes folders
-    pub sorted_by: PakSortedBy,
-    pub size_bytes: u64,
-    pub used_bytes: u64,
-    /** Should be set to true/nonzero if the medium is non-physical and files should be automatically downloaded. (such as tethered camera's temporary photo memory)
- on_request_file_contents will be called in the order of files added through pak_rt_add_file_metadata*/
-    pub is_live: ::std::os::raw::c_int,
-}
 unsafe extern "C" {
     /** Set info for a storage device by the name of storage_name
- If storage device doesn't exist, it will be created. Otherwise it will be updated
+ The first call to this function will create the default (currently selected) storage device
  A root folder will autmatically be created with n_items, call pak_rt_add_folder_info to overwrite this*/
     pub fn pak_rt_set_storage_info(
         mod_: *mut PakModule,
@@ -894,8 +926,7 @@ unsafe extern "C" {
  TODO: sorted_by inherited from storageinfo?*/
     pub fn pak_rt_add_folder_info(
         mod_: *mut PakModule,
-        storage_name: *const ::std::os::raw::c_char,
-        folder_path: *const ::std::os::raw::c_char,
+        file: *mut PakObjectHandle,
         n_items: ::std::os::raw::c_uint,
         sorted_by: PakSortedBy,
     ) -> ::std::os::raw::c_int;
@@ -906,18 +937,18 @@ unsafe extern "C" {
  @param metadata set to NULL for invalid/unknown*/
     pub fn pak_rt_add_file_metadata(
         mod_: *mut PakModule,
-        file: *mut PakFileHandle,
+        file: *mut PakObjectHandle,
         metadata: *const PakFileMetadata,
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
     /** Submit thumbnail contents for a file
  @info May be freed and requested again later
- @param image_data set to NULL for invalid/unknown*/
+ @param image_data set to NULL if thumbnail isn't available*/
     pub fn pak_rt_add_file_thumbnail(
         mod_: *mut PakModule,
-        file: *mut PakFileHandle,
-        image_data: *mut ::std::os::raw::c_void,
+        file: *mut PakObjectHandle,
+        image_data: *const ::std::os::raw::c_void,
         length: ::std::os::raw::c_uint,
     ) -> ::std::os::raw::c_int;
 }
@@ -928,8 +959,8 @@ unsafe extern "C" {
  but a terminating call must be made with length = 0*/
     pub fn pak_rt_add_file_contents(
         mod_: *mut PakModule,
-        file: *mut PakFileHandle,
-        data: *mut ::std::os::raw::c_void,
+        file: *mut PakObjectHandle,
+        data: *const ::std::os::raw::c_void,
         length: ::std::os::raw::c_uint,
         offset: u64,
         total_size: u64,
@@ -976,11 +1007,12 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
-    /// Report how many bytes are being downloaded for a job currently in X amount of microseconds. TODO: currently ms
+    /** Report how many bytes are being downloaded for a job currently in X amount of microseconds.
+ TODO: currently ms*/
     pub fn pak_rt_set_download_stats(
         mod_: *mut PakModule,
         job: ::std::os::raw::c_int,
-        time: ::std::os::raw::c_long,
+        time_ms: ::std::os::raw::c_long,
         n_bytes: ::std::os::raw::c_uint,
     ) -> ::std::os::raw::c_int;
 }
@@ -1028,18 +1060,6 @@ unsafe extern "C" {
     );
 }
 unsafe extern "C" {
-    /** Get metadata from file handle
- free with pak_rt_release_metadata*/
-    pub fn pak_rt_get_metadata(
-        mod_: *mut PakModule,
-        file: *mut PakFileHandle,
-    ) -> *mut PakFileMetadata;
-}
-unsafe extern "C" {
-    /// Release returned metadata handle
-    pub fn pak_rt_release_metadata(mod_: *mut PakModule, md: *mut PakFileMetadata);
-}
-unsafe extern "C" {
     /// Get option name that was selected during setup, NULL if none selected, do not free
     pub fn pak_rt_get_setup_option(
         mod_: *mut PakModule,
@@ -1050,8 +1070,9 @@ unsafe extern "C" {
     pub fn pak_rt_get_client_name() -> *const ::std::os::raw::c_char;
 }
 unsafe extern "C" {
-    /** Covers 'Bluetooth -> WiFi' handover case common in some devices
- onTryConnectWiFi will be called*/
+    /** Connect to a new access point through filter. Once AP is selected and connected, onTryConnectWiFi
+ is called with setup option setup_option. pak_rt_get_setup_option() will return the new value.
+ Covers 'Bluetooth -> WiFi' handover case common in some devices*/
     pub fn pak_rt_add_wifi_connection(
         mod_: *mut PakModule,
         filter: *mut PakWiFiApFilter,
@@ -1059,22 +1080,10 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
-    /// Shows a message that will popup to the user.
+    /// Shows a quick message that will popup to the user.
     pub fn pak_rt_add_user_instruction(
         mod_: *mut PakModule,
         message: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
-}
-unsafe extern "C" {
-    /// Get current time
-    pub fn pak_get_timestamp(ts: *mut PakTimestamp) -> ::std::os::raw::c_int;
-}
-unsafe extern "C" {
-    /** @brief Get current location
- @returns NULL if user denied permission/not available*/
-    pub fn pak_get_location(
-        mod_: *mut PakModule,
-        coords: *mut PakLocation,
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
@@ -1096,24 +1105,33 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
-    /// Get path for downloading a file
-    pub fn pak_rt_get_path(
-        mod_: *mut PakModule,
-        filename: *const ::std::os::raw::c_char,
-    ) -> *const ::std::os::raw::c_char;
+    /// Get current time
+    pub fn pak_get_timestamp(ts: *mut PakTimestamp) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
-    /// Notify to the runtime that the device is disconnected and to stop issuing new jobs immediately.
-    pub fn pak_rt_disconnect(
+    /** @brief Get current location
+ @returns NULL if user denied permission/not available*/
+    pub fn pak_get_location(
         mod_: *mut PakModule,
-        reason: *const ::std::os::raw::c_char,
+        coords: *mut PakLocation,
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
-    /// Force the frontend to enter a screen. May not have intended effect (entering image viewer without an associating image)
-    pub fn pak_rt_enter_screen(
+    /** Get metadata from file handle
+ free with pak_rt_release_metadata*/
+    pub fn pak_rt_get_metadata(
         mod_: *mut PakModule,
-        screen: ::std::os::raw::c_int,
+        file: *mut PakObjectHandle,
+    ) -> *mut PakFileMetadata;
+}
+unsafe extern "C" {
+    /// Release returned metadata handle
+    pub fn pak_rt_release_metadata(mod_: *mut PakModule, md: *mut PakFileMetadata);
+}
+unsafe extern "C" {
+    pub fn pak_rt_set_thread_policy(
+        mod_: *mut PakModule,
+        v: PakThreadPolicy,
     ) -> ::std::os::raw::c_int;
 }
 unsafe extern "C" {
@@ -1140,14 +1158,14 @@ unsafe extern "C" {
         file_length: ::std::os::raw::c_uint,
     ) -> ::std::os::raw::c_int;
 }
-pub const ContainerType_BT_DEVICE: ContainerType = 0;
-pub const ContainerType_BT_ADAPTER: ContainerType = 1;
-pub const ContainerType_GATT_SVC: ContainerType = 2;
-pub const ContainerType_GATT_CHR: ContainerType = 3;
-pub const ContainerType_GATT_DESC: ContainerType = 4;
-pub const ContainerType_BT_SOCKET: ContainerType = 5;
-pub const ContainerType_WIFI_ADAPTER: ContainerType = 6;
-pub const ContainerType_WIFI_AP: ContainerType = 7;
+pub const ContainerType_BT_DEVICE: ContainerType = 100;
+pub const ContainerType_BT_ADAPTER: ContainerType = 97;
+pub const ContainerType_GATT_SVC: ContainerType = 115;
+pub const ContainerType_GATT_CHR: ContainerType = 99;
+pub const ContainerType_GATT_DESC: ContainerType = 100;
+pub const ContainerType_BT_SOCKET: ContainerType = 102;
+pub const ContainerType_WIFI_ADAPTER: ContainerType = 119;
+pub const ContainerType_WIFI_AP: ContainerType = 112;
 pub type ContainerType = ::std::os::raw::c_uint;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]

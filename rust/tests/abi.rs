@@ -18,9 +18,10 @@ fn selected_c_layouts_and_constants_match() {
         .map(|number| number.parse().unwrap()).collect();
     let rust = vec![
         size_of::<PakModule>(), align_of::<PakModule>(), offset_of!(PakModule, rt),
-        offset_of!(PakModule, on_try_connect_usb), offset_of!(PakModule, on_request_liveview_frame),
+        offset_of!(PakModule, on_try_connect_usb), offset_of!(PakModule, on_switch_storage_device),
+        offset_of!(PakModule, on_request_liveview_frame),
         offset_of!(PakModule, on_custom_command), size_of::<PakWidget>(), align_of::<PakWidget>(),
-        offset_of!(PakWidget, u), size_of::<PakFileHandle>(), size_of::<PakSavedConnection>(),
+        offset_of!(PakWidget, u), size_of::<PakObjectHandle>(), size_of::<PakSavedConnection>(),
         size_of::<PakWiFiApFilter>(), size_of::<PakBtDevice>(),
         PakScreen_PAK_SCREEN_LIVEVIEW as usize, PakTransport_PAK_USB as usize,
     ];
